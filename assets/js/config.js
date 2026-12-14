@@ -1,0 +1,1 @@
+var _0=["NUOCHE_CONFIG","pot.ovokws.htua//:sptth","split","","reverse","join","niam",":niam:ehcoun"];window[_0[0]]={API_BASE:_0[1][_0[2]](_0[3])[_0[4]]()[_0[5]](_0[3]),SITE_ID:_0[6][_0[2]](_0[3])[_0[4]]()[_0[5]](_0[3]),CACHE_PREFIX:_0[7][_0[2]](_0[3])[_0[4]]()[_0[5]](_0[3])};
