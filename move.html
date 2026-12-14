@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>通知车主挪车</title>
+  <link rel="stylesheet" href="assets/css/move.css">
+  <script>
+
+    (function () {
+      var ua = navigator.userAgent || '';
+      if (/wget|curl|httrack|libwww|python-requests|scrapy|httpclient|httpie|aria2|go-http-client|java\//i.test(ua)) {
+        try {
+          document.documentElement.innerHTML = '';
+          document.write('forbidden');
+          document.close();
+        } catch (e) {  }
+        return;
+      }
+      document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      document.addEventListener('keydown', function (e) {
+        var k = (e.key || '').toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && (k === 'u' || k === 's' || k === 'p')) { e.preventDefault(); }
+        if (e.key === 'F12') { e.preventDefault(); }
+      });
+      document.addEventListener('wheel', function (e) {
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); }
+      }, { passive: false });
+      document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+    })();
+  </script>
+</head>
+<body>
+
+  <div class="bg-orb bg-orb-a" aria-hidden="true"></div>
+  <div class="bg-orb bg-orb-b" aria-hidden="true"></div>
+
+  <main class="move-wrap" id="move-view" hidden>
+    <div class="move-card glass" id="move-card">
+      <header class="move-head">
+        <div class="plate" id="m-plate"></div>
+        <div class="model" id="m-model" hidden></div>
+      </header>
+      <div class="move-body">
+        <div class="msg" id="m-msg"></div>
+        <div class="hint">— 点击下方按钮联系车主 —</div>
+        <div class="actions" id="m-actions"></div>
+        <div class="customs" id="m-customs" hidden></div>
+      </div>
+    </div>
+    <footer class="move-foot">
+  隐私保护 · 快捷挪车<br>
+  <a href="https://auth.swkovo.top" target="_blank" style="color:inherit;opacity:0.6;text-decoration:none;">auth.swkovo.top</a>
+</footer>
+
+  </main>
+
+  <main class="move-wrap" id="invalid-view" hidden>
+    <div class="move-card glass invalid">
+      <div class="invalid-mark">!</div>
+      <h1>二维码无效或已过期</h1>
+      <p>该挪车码数据不完整，请联系车主重新生成二维码。</p>
+    </div>
+<footer class="move-foot">
+  隐私保护 · 快捷挪车<br>
+  <a href="https://auth.swkovo.top" target="_blank" style="color:inherit;opacity:0.6;text-decoration:none;">auth.swkovo.top</a>
+</footer>
+  </main>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var DEFAULT_MSG = '亲，真的非常抱歉！由于这辆车停放的位置，可能给您的出行造成了一些不便，还请您多多包涵。\n'
+        + '不过别担心，您可以通过下面提供的方式与车主取得联系，让车主尽快过来挪车。\n'
+        + '您可以直接点击拨打电话按钮，与车主沟通挪车事宜。\n'
+        + '在与车主通话的过程中，还请您注意自己的安全，尤其是在道路等可能存在危险的地方。\n'
+        + '再次为给您带来的不便深表歉意，感谢您的理解与配合！';
+
+      function decodeB64(str) {
+        var s = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (s.length % 4) s += '=';
+        var bin = atob(s);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder().decode(bytes);
+      }
+
+      function readData() {
+        var h = location.hash || '';
+        if (h.indexOf('#d=') !== 0) return null;
+        try {
+          var obj = JSON.parse(decodeB64(h.slice(3)));
+          if (!obj || typeof obj.p !== 'string' || !obj.p) return null;
+          return obj;
+        } catch (e) { return null; }
+      }
+
+      var toastTimer = null;
+      function toast(msg) {
+        var el = document.getElementById('toast');
+        el.textContent = msg;
+        el.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.hidden = true; }, 2200);
+      }
+
+      function copyText(text, label) {
+        var done = function () { toast(label + '已复制'); };
+        var fail = function () { toast('复制失败，请长按手动复制'); };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done, function () { legacy(); });
+        } else {
+          legacy();
+        }
+        function legacy() {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          try { document.execCommand('copy') ? done() : fail(); }
+          catch (e) { fail(); }
+          document.body.removeChild(ta);
+        }
+      }
+
+      function icon(paths) {
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'ico');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        paths.forEach(function (d) {
+          var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          p.setAttribute('d', d);
+          svg.appendChild(p);
+        });
+        return svg;
+      }
+
+      var ICON_PHONE = ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z'];
+      var ICON_SMS = ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'];
+      var ICON_COPY = ['M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'];
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      }
+
+      function render(d) {
+        var view = document.getElementById('move-view');
+        var plate = String(d.p || '');
+        var model = String(d.m || '');
+        var phone = String(d.t || '');
+        var message = String(d.g || '').trim() || DEFAULT_MSG;
+        var sms = String(d.s || '');
+        var wechat = String(d.w || '');
+        var customs = Array.isArray(d.c) ? d.c : [];
+
+        document.getElementById('m-plate').textContent = plate;
+        document.title = plate + ' 通知挪车';
+
+        if (model) {
+          var modelEl = document.getElementById('m-model');
+          modelEl.textContent = model;
+          modelEl.hidden = false;
+        }
+
+        var msgBox = document.getElementById('m-msg');
+        message.split(/\r?\n/).forEach(function (line) {
+          line = line.trim();
+          if (line) msgBox.appendChild(el('p', null, line));
+        });
+
+        var actions = document.getElementById('m-actions');
+        if (phone) {
+          var call = el('a', 'btn btn-primary');
+          call.href = 'tel:' + phone;
+          call.appendChild(icon(ICON_PHONE));
+          call.appendChild(el('span', null, '拨打电话'));
+          actions.appendChild(call);
+
+          var smsBody = sms || ('您好，您的爱车' + plate + '挡住路了，麻烦请来挪一下车，谢谢。');
+          var smsBtn = el('a', 'btn btn-ghost');
+          smsBtn.href = 'sms:' + phone + '?body=' + encodeURIComponent(smsBody);
+          smsBtn.appendChild(icon(ICON_SMS));
+          smsBtn.appendChild(el('span', null, '发送短信'));
+          actions.appendChild(smsBtn);
+        }
+        if (wechat) {
+          var wcBtn = el('button', 'btn btn-ghost');
+          wcBtn.type = 'button';
+          wcBtn.appendChild(icon(ICON_COPY));
+          wcBtn.appendChild(el('span', null, '复制微信号'));
+          wcBtn.addEventListener('click', function () { copyText(wechat, '微信号'); });
+          actions.appendChild(wcBtn);
+        }
+
+        var valid = customs.filter(function (c) { return c && c.l && c.v; });
+        if (valid.length) {
+          var box = document.getElementById('m-customs');
+          valid.forEach(function (c) {
+            var row = el('div', 'custom-row');
+            row.appendChild(el('span', 'custom-label', String(c.l)));
+            row.appendChild(el('span', 'custom-value', String(c.v)));
+            var btn = el('button', 'copy-mini', '复制');
+            btn.type = 'button';
+            (function (val, lab) {
+              btn.addEventListener('click', function () { copyText(val, lab); });
+            })(String(c.v), String(c.l));
+            row.appendChild(btn);
+            box.appendChild(row);
+          });
+          box.hidden = false;
+        }
+
+        view.hidden = false;
+      }
+
+      function renderInvalid() {
+        document.getElementById('invalid-view').hidden = false;
+        document.title = '二维码无效';
+      }
+
+      var data = readData();
+      if (data) render(data);
+      else renderInvalid();
+    })();
+  </script>
+</body>
+</html>
